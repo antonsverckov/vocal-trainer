@@ -100,21 +100,37 @@ const Separator = (() => {
   }
   // the model pieces live in the browser's Cache Storage: downloaded once, kept across visits
   // (the ordinary HTTP cache may drop 120 MB at any time)
-  const CACHE = "htdemucs-v1";
+  const CACHE = "htdemucs-v1", RETRY = [1000, 3000, 6000, 10000];
   async function piece(url) {
     let c = null;
     try { c = await caches.open(CACHE); const hit = await c.match(url); if (hit) return hit.arrayBuffer(); } catch (e) { c = null; }
-    const r = await fetch(url);
-    if (!r.ok) throw new Error("не загрузилась нейросеть (" + r.status + ")");
-    // straight into the cache, then read once: a clone() would hold two copies of the piece at a time
-    // (phones close a tab that briefly takes too much memory)
-    if (c) try { await c.put(url, r); const hit = await c.match(url); if (hit) return hit.arrayBuffer(); } catch (e) {}
-    return r.bodyUsed ? (await fetch(url)).arrayBuffer() : r.arrayBuffer();
+    // a phone switching Wi-Fi / mobile data breaks the download for a moment: try the same piece again
+    // instead of failing the whole song (pieces already stored are not downloaded twice)
+    for (let n = 0; ; n++) {
+      let r = null;
+      try {
+        r = await fetch(url);
+        if (!r.ok) throw new Error("не загрузилась нейросеть (" + r.status + ")");
+        // straight into the cache, then read once: a clone() would hold two copies of the piece at a time
+        // (phones close a tab that briefly takes too much memory)
+        if (c) {
+          try { await c.put(url, r); const hit = await c.match(url); if (hit) return await hit.arrayBuffer(); } catch (e) {}
+          if (r.bodyUsed) { r = null; r = await fetch(url); if (!r.ok) throw new Error("не загрузилась нейросеть (" + r.status + ")"); }
+        }
+        return await r.arrayBuffer();
+      } catch (e) {
+        if (n >= RETRY.length || (r && r.status >= 400 && r.status < 500 && r.status !== 429)) throw e;
+        await new Promise(ok => setTimeout(ok, RETRY[n]));
+      }
+    }
   }
   // true when every piece is already stored — the page then says «starting», not «downloading»
   async function cached() {
     try {
-      if (!manifest) manifest = await (await fetch(MODEL_DIR + "htdemucs_split_manifest.json")).json();
+      for (let n = 0; !manifest; n++) {
+        try { manifest = await (await fetch(MODEL_DIR + "htdemucs_split_manifest.json")).json(); }
+        catch (e) { if (n >= RETRY.length) throw e; await new Promise(ok => setTimeout(ok, RETRY[n])); }
+      }
       const c = await caches.open(CACHE);
       for (const p of manifest.pieces) if (!(await c.match(MODEL_DIR + p.file))) return false;
       return true;
