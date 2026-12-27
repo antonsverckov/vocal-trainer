@@ -1,6 +1,9 @@
 {
-  // Cloudflare: the site is plain static files, served from the repository root (no server code)
+  // Cloudflare: the site is plain static files, served from the repository root.
+  // Only audio goes through cf-worker.js (Safari needs Range requests)
   "name": "vocal-trainer",
+  "main": "cf-worker.js",
   "compatibility_date": "2026-10-01",
-  "assets": { "directory": "." }
+  "workers_dev": true,
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/audio/*"] }
 }

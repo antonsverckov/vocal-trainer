@@ -10,3 +10,4 @@ _dev
 Dockerfile
 serve.py
 wrangler.jsonc
+cf-worker.js
