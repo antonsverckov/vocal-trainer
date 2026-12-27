@@ -8,6 +8,18 @@
 const Lyrics = (() => {
   const LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.0";
   const MODEL = "onnx-community/whisper-small_timestamped";     // exported with word-level timing; ~210 MB once
+  // Hugging Face sometimes refuses a browser: then the same file comes through the site's own Cloudflare address.
+  // The library still sees the Hugging Face address, so models students already downloaded stay valid
+  const HF = `https://huggingface.co/${MODEL}/resolve/main/`, SPARE = "https://vocal-trainer.sverchkov.workers.dev/hf/";
+  async function hfFetch(url, opts) {
+    const u = String(url && url.url || url), own = u.startsWith(HF);
+    let r = null, bad = null;
+    try { r = await fetch(url, opts); } catch (e) { bad = e; }
+    if (!own || (r && (r.ok || r.status === 404))) { if (r) return r; throw bad; }
+    try { const s = await fetch(SPARE + u.slice(HF.length), opts); if (s.ok) return s; } catch (e) {}
+    if (r) return r;
+    throw bad;
+  }
   let asr = null;
 
   // transformers.js keeps downloaded models in Cache Storage ("transformers-cache"): when this model's
@@ -18,7 +30,8 @@ const Lyrics = (() => {
   }
   async function load(onProgress) {
     if (asr) return asr;
-    const { pipeline } = await import(LIB);
+    const { pipeline, env } = await import(LIB);
+    env.fetch = hfFetch;
     const files = {};
     const adapter = navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null);
     const f16 = !!(adapter && adapter.features.has("shader-f16"));
