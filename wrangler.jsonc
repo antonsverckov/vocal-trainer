@@ -1,0 +1,6 @@
+{
+  // Cloudflare: the site is plain static files, served from the repository root (no server code)
+  "name": "vocal-trainer",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "." }
+}

@@ -1,0 +1,12 @@
+.git
+.gitignore
+.dockerignore
+.github
+.wrangler
+.assetsignore
+.DS_Store
+node_modules
+_dev
+Dockerfile
+serve.py
+wrangler.jsonc
