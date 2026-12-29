@@ -1321,7 +1321,8 @@ async function begin(range) {
     segRun = range;
     if (!range && !(await firstNoteHint(audio.currentTime))) { segRun = null; return; }
     if (!(await countIn(audio.currentTime))) { segRun = null; return; }
-    Sound.step = "запуск музыки"; await Sound.within(audio.play(), 6000, "музыка не запустилась");
+    Sound.step = "запуск музыки"; goBtn.textContent = "Загрузка…";     // on a slow connection play() waits for the data
+    await Sound.within(audio.play(), 20000, "музыка не запустилась");
     const mixed = Mix.stream();            // also routes the piano through the speakers' gain
     if (!range) Rec.start(mixed);          // a practised fragment is not recorded
     running = true; goBtn.textContent = "⏸ Пауза"; stopBtn.hidden = false;
