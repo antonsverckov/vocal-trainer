@@ -57,12 +57,6 @@
   .sub { color: var(--muted); font-size: 17px; margin: 0 0 26px; max-width: 640px; }
 
   /* control panel */
-  .moved { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 0 0 22px; padding: 16px 20px; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--r-lg); }
-  .moved[hidden] { display: none; }
-  .moved .mtext { flex: 1 1 320px; font-size: 14px; line-height: 1.5; color: var(--muted); }
-  .moved .mtext b { display: block; font-size: 17px; color: var(--text); margin-bottom: 2px; }
-  .moved .mbtns { display: flex; flex-wrap: wrap; gap: 10px; }
-  .moved a.go { text-decoration: none; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); padding: 20px; }
   .controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 14px; }
   .group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
@@ -333,15 +327,6 @@
     <div class="brand"><span class="logo">♪</span>Тренажёр распевки</div>
     <span class="badge-top">Бесплатно · без регистрации</span>
   </header>
-
-  <!-- only on the old GitHub address (see OLD_SITE below) -->
-  <div class="moved" id="moved" hidden>
-    <div class="mtext"><b>Мы переехали на новый адрес</b><span>Там тренажёр загружается быстрее. Записи сами не перейдут: скачай их здесь, а на новом сайте нажми «Загрузить записи». Свои песни загрузи там заново.</span></div>
-    <div class="mbtns">
-      <a class="go" href="https://vocal-trainer.sverchkov.workers.dev/">Открыть новый сайт</a>
-      <button class="ghost" id="movedExport" type="button">⬇ Скачать мои записи</button>
-    </div>
-  </div>
 
   <h1 id="title">Тренажёр распевки</h1>
   <p class="sub">Пой ноты, которые плывут по нотной дорожке, — на каждой подписано, какая это нота. Линия твоего голоса сразу покажет, попадаешь ли ты.</p>
@@ -2203,10 +2188,6 @@ document.querySelectorAll("#progScope button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#progScope button").forEach(x => x.classList.toggle("on", x === b));
   Progress.scope = b.dataset.v; Progress.render();
 });
-// the site moved to Cloudflare; the same files are still served at the old GitHub address, where a notice shows
-const OLD_SITE = location.hostname === "antonsverckov.github.io" || (location.hostname === "localhost" && /[?&]moved\b/.test(location.search));
-document.getElementById("moved").hidden = !OLD_SITE;
-document.getElementById("movedExport").onclick = () => document.getElementById("exportBtn").click();
 document.getElementById("exportBtn").onclick = () => Progress.exportAll();
 document.getElementById("importIn").onchange = e => e.target.files[0] && Progress.importFile(e.target.files[0]).catch(er => alert("Не получилось загрузить файл: " + er.message));
 document.getElementById("nowPlayStop").onclick = () => Progress.stopPlay();

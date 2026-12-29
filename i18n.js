@@ -17,9 +17,6 @@ const I18N = (() => {
     "Бесплатно · без регистрации": "Free · no sign-up",
     "Пой ноты, которые плывут по нотной дорожке, — на каждой подписано, какая это нота. Линия твоего голоса сразу покажет, попадаешь ли ты.":
       "Sing the notes as they float along the lane — each one is labelled. The line of your voice shows right away whether you're on pitch.",
-    "Мы переехали на новый адрес": "We've moved to a new address", "Открыть новый сайт": "Open the new site",
-    "Там тренажёр загружается быстрее. Записи сами не перейдут: скачай их здесь, а на новом сайте нажми «Загрузить записи». Свои песни загрузи там заново.":
-      "The trainer loads faster there. Your recordings won't move by themselves: download them here, then press “Load recordings” on the new site. Upload your songs there again.",
     "Упражнение": "Exercise", "Голос": "Voice", "Тональность": "Key", "Распевка": "Warm-up", "Песня": "Song",
     "Тональности": "Warm-ups", "Аккорды": "Chords", "Интервалы": "Intervals", "Курс": "Course", "Мои песни": "My songs",
     "Девушки": "Female", "Парни": "Male", "девушки": "female voice", "парни": "male voice",
