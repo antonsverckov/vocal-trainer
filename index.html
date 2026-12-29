@@ -365,6 +365,7 @@
     </div>
   </section>
 
+  <div class="err" id="err"></div>
   <section class="stagewrap">
     <div class="now" id="nowLabel" hidden></div>
     <div class="stage"><canvas id="cv"></canvas><div class="countin" id="countIn" hidden></div></div>
@@ -384,7 +385,6 @@
   </div>
   </section>
   <div class="result" id="result"></div>
-  <div class="err" id="err"></div>
   <section class="coach" id="coach" hidden>
     <div class="coach-av" id="coachAv">
       <!-- Антон in cartoon form: wavy dark hair swept back, white open-collar shirt -->
@@ -1200,7 +1200,7 @@ const Preview = {
     if (running || counting || !NOTES.length) return;
     const from = typeof Seek !== "undefined" ? Seek.from || 0 : 0, ph = this.phrase(from);
     if (!ph.length) return;
-    const AC = window.AudioContext || window.webkitAudioContext, ctx = this.ctx = new AC();
+    const AC = window.AudioContext || window.webkitAudioContext, ctx = this.ctx = (micStream || Sound.session("playback"), new AC());   // «playback»: heard even with the iPhone's silent switch on
     if (ctx.resume) ctx.resume();
     const out = ctx.createGain(); out.gain.value = IOS ? 2 : 1; out.connect(ctx.destination);
     const s0 = ph[0][0], t0 = ctx.currentTime + 0.1, at = t => t0 + (t - s0) / rate;
@@ -1226,29 +1226,83 @@ const Preview = {
 Preview.btn.onclick = () => Preview.toggle();
 // range: practise one fragment ({ from, s, e, title }) instead of the whole exercise
 async function start(range = null) {
+  if (Sound.starting) return;                      // a second impatient tap must not open a second microphone
+  Sound.starting = true;
+  try { await begin(range); } finally { Sound.starting = false; }
+}
+// Phones take the sound away at any moment (a call, the lock screen, another browser): then a microphone or an audio
+// context may look fine and stay silent, or never answer. Every wait here has a limit, and a dead part is built anew.
+const Sound = {
+  starting: false, step: "",
+  session(type) { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch (e) {} },
+  within(p, ms, what) { let t; return Promise.race([p, new Promise((_, bad) => { t = setTimeout(() => bad(new Error(what)), ms); })]).finally(() => clearTimeout(t)); },
+  async mic() {
+    this.step = "микрофон";
+    const ask = c => {
+      let late = false; const p = navigator.mediaDevices.getUserMedia({ audio: c });
+      p.then(s => { if (late) s.getTracks().forEach(t => t.stop()); }, () => {});
+      return this.within(p, 40000, "микрофон не ответил").catch(e => { late = true; throw e; });      // time to answer the permission question
+    };
+    try { return await ask({ echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, latency: { ideal: 0 } }); }
+    catch (e) { if (e.name === "NotAllowedError" || e.message === "микрофон не ответил") throw e; return ask(true); }
+  },
+  // running AND its clock really moves
+  async ticks(ctx) {
+    try { await this.within(ctx.resume(), 1500, "звук не включился"); } catch (e) { return false; }
+    const t = ctx.currentTime;
+    for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 50)); if (ctx.state === "running" && ctx.currentTime > t) return true; }
+    return false;
+  },
+  async context(micRate) {
+    this.step = "звук";
+    const AC = window.AudioContext || window.webkitAudioContext;
+    // latencyHint 0: the smallest buffer the sound card allows — «Слышать себя» comes back in a few ms; plainer ones if it stays silent
+    for (const o of [micRate ? { sampleRate: micRate, latencyHint: 0 } : { latencyHint: 0 }, micRate ? { sampleRate: micRate } : {}, {}]) {
+      let c = null; try { c = new AC(o); } catch (e) { continue; }
+      if (await this.ticks(c)) return c;
+      try { c.close().catch(() => {}); } catch (e) {}
+    }
+    throw new Error("звук не включился");
+  },
+  async alive() {
+    this.step = "звук";
+    const tr = micStream && micStream.getAudioTracks()[0];
+    return !!tr && tr.readyState === "live" && !tr.muted && await this.ticks(actx);
+  },
+  reset() {
+    if (micStream) micStream.getTracks().forEach(t => t.stop());
+    if (voiceIn && voiceIn.timer) clearInterval(voiceIn.timer);
+    if (actx) try { actx.close().catch(() => {}); } catch (e) {}
+    if (audio && Mix.srcs.has(audio.main)) audio = null;        // that player is tied to the closed context
+    micStream = actx = analyser = voiceIn = speaker = countOut = null;
+    Monitor.gain = null; Object.assign(Mix, { el: null, dest: null, delay: null, out: null, piano: false, srcs: new WeakMap() });
+  },
+};
+async function begin(range) {
   if (!NOTES.length) return;
   unlockAudio();
   if (!range && !running && typeof Seek !== "undefined") range = Seek.range();   // a position was chosen                // «Мои песни» before any song is added
   // while an exercise runs the main button pauses / resumes it
   if (running) {
-    if (audio.paused) { Coach.hide(); if (!(await countIn(audio.currentTime))) return; await audio.play(); Rec.resume(); goBtn.textContent = "⏸ Пауза"; }
+    if (audio.paused) {
+      Coach.hide();
+      if (!(await Sound.alive())) { err.textContent = "Телефон забрал звук или микрофон, пока шла пауза. Нажми «■ Стоп» — спетое сохранится — и начни заново."; err.scrollIntoView({ block: "center" }); return; }
+      if (!(await countIn(audio.currentTime))) return; await audio.play(); Rec.resume(); goBtn.textContent = "⏸ Пауза"; }
     else { audio.pause(); Rec.pause(); goBtn.textContent = "▶ Продолжить"; pauseReview(); }
     return;
   }
   err.textContent = ""; result.classList.remove("show");
   Progress.stopPlay(); Coach.hide();
   try {
+    if (analyser && !(await Sound.alive())) Sound.reset();       // a call, a locked screen or another app took the sound away
     if (!analyser) {
       // mic first, then the audio context at the mic's rate: on iPhone a context made earlier
       // (44.1 kHz) reads a 48 kHz mic ~1.5 semitones flat — every note would count as a miss
-      const mic = micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, latency: { ideal: 0 } } });
-      if (!actx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        const micRate = (mic.getAudioTracks()[0].getSettings() || {}).sampleRate;
-        // latencyHint 0: the smallest buffer the sound card allows — «Слышать себя» comes back in a few ms
-        try { actx = new AC(micRate ? { sampleRate: micRate, latencyHint: 0 } : { latencyHint: 0 }); }
-        catch (e) { try { actx = micRate ? new AC({ sampleRate: micRate }) : new AC(); } catch (e2) { actx = new AC(); } }
-      }
+      Sound.session("play-and-record");
+      goBtn.textContent = "Микрофон…";
+      const mic = micStream = await Sound.mic();
+      goBtn.textContent = "Звук…";
+      actx = await Sound.context((mic.getAudioTracks()[0].getSettings() || {}).sampleRate);
       analyser = actx.createAnalyser(); analyser.fftSize = 2048; buf = new Float32Array(analyser.fftSize);
       voiceIn = micVoice(mic); voiceIn.connect(analyser);
       Monitor.build();
@@ -1257,27 +1311,30 @@ async function start(range = null) {
       goBtn.textContent = "Загрузка…";
       audio = new MediaDual(current.files || [current.audio]);
       if (current.files) audio.track = Songs.voice ? current.files[1] : current.files[0];
-      audio.setRate(rate);
+      audio.setRate(rate); Sound.step = "загрузка музыки";
       await audio.ready();
-      goBtn.textContent = "▶ Начать";
     }
-    await actx.resume();
-    if (actx.state !== "running") { goBtn.textContent = "▶ Начать"; err.textContent = "Микрофон включён — нажми «Начать» ещё раз."; return; }
+    goBtn.textContent = "▶ Начать";
     audio.pause(); audio.currentTime = range ? range.from : 0;
     stats = NOTES.map(() => ({ n: 0, ok: 0, done: false, hit: false })); trail = []; frames = []; recent = [];
     MicInfo.warned = false; MicInfo.heardAt = range ? range.from : 0; if (err.textContent.startsWith("Микрофон почти")) err.textContent = "";
     segRun = range;
     if (!range && !(await firstNoteHint(audio.currentTime))) { segRun = null; return; }
     if (!(await countIn(audio.currentTime))) { segRun = null; return; }
-    await audio.play();
+    Sound.step = "запуск музыки"; await Sound.within(audio.play(), 6000, "музыка не запустилась");
     const mixed = Mix.stream();            // also routes the piano through the speakers' gain
     if (!range) Rec.start(mixed);          // a practised fragment is not recorded
     running = true; goBtn.textContent = "⏸ Пауза"; stopBtn.hidden = false;
     ticker = setInterval(tick, 20);
     requestAnimationFrame(paint);
   } catch (e) {
-    segRun = null;
-    err.textContent = "Нет доступа к микрофону или звуку: " + (e && e.message ? e.message : e) + ". Разреши микрофон в браузере и нажми ещё раз.";
+    segRun = null; counting = null; goBtn.textContent = "▶ Начать"; goBtn.disabled = false; stopBtn.hidden = true;
+    const denied = e && e.name === "NotAllowedError" && Sound.step === "микрофон", why = e && e.message ? e.message : String(e);
+    Sound.reset(); if (audio) { try { audio.pause(); } catch (x) {} audio = null; }       // the next tap starts from a clean slate
+    err.textContent = denied ? "Нет доступа к микрофону или звуку: " + why + ". Разреши микрофон в браузере и нажми ещё раз."
+      : `Не получилось запустить (${Sound.step}: ${why}). Нажми «▶ Начать» ещё раз. Если не поможет — закрой другие приложения со звуком и обнови страницу.`;
+    err.scrollIntoView({ block: "center" });
+    if (!denied) Report.send("❌ Распевка не запустилась", `шаг: ${Sound.step} · ${e && e.name ? e.name + ": " : ""}${why} · ${exKey()}`);
   }
 }
 // Before a whole run: what is about to happen
@@ -1342,8 +1399,8 @@ async function countIn(fromTrack) {
   for (let i = 0; i < BEATS && counting === token; i++) {
     box.textContent = i % 4 + 1; box.hidden = false; box.classList.toggle("bar2", i >= 4);
     box.classList.remove("beat"); void box.offsetWidth; box.classList.add("beat");
-    // wait on the audio clock, so the numbers stay with the clicks over both bars
-    await new Promise(r => setTimeout(r, Math.max(0, (t0 + (i + 1) * beat - actx.currentTime) * 1000)));
+    // wait on the audio clock, so the numbers stay with the clicks over both bars (limited: a stuck clock must not hang the count)
+    await new Promise(r => setTimeout(r, Math.min(beat * 1500, Math.max(0, (t0 + (i + 1) * beat - actx.currentTime) * 1000))));
   }
   box.hidden = true; box.classList.remove("bar2"); goBtn.disabled = false;
   if (counting !== token) { token.osc.forEach(o => { try { o.stop(); } catch (e) {} }); return false; }
@@ -1473,7 +1530,7 @@ function micVoice(stream) {
   // auto level: a quiet mic (a Bluetooth headset on iPhone gives "phone call" sound, often very low)
   // is lifted up to 8×, judged by the loudest singing heard lately; a normal mic stays at 1×
   let peak = 0;
-  setInterval(() => {
+  out.timer = setInterval(() => {
     for (let c = 0; c < 2; c++) { lv[c].getFloatTimeDomainData(b); let sum = 0; for (const v of b) sum += v * v; e[c] = 0.8 * e[c] + 0.2 * sum; }
     const [a0, a1] = e, one = a0 > a1 * 10 ? 0 : a1 > a0 * 10 ? 1 : -1;
     g[0].gain.value = one === -1 ? 0.5 : one === 0 ? 1 : 0; g[1].gain.value = one === -1 ? 0.5 : one === 1 ? 1 : 0;

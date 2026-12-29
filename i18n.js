@@ -30,6 +30,8 @@ const I18N = (() => {
     "в ноте (±35 центов, на коротких нотах ±50)": "on pitch (±35 cents, ±50 on short notes)", "выше": "sharp", "ниже": "flat",
     "пауза": "rest", "✓ в ноте": "✓ on pitch", "↑ на октаву выше": "↑ an octave high", "↓ на октаву ниже": "↓ an octave low",
     "Надень наушники": "Put on headphones",
+    "Микрофон…": "Microphone…", "Звук…": "Sound…",
+    "Телефон забрал звук или микрофон, пока шла пауза. Нажми «■ Стоп» — спетое сохранится — и начни заново.": "The phone took the sound or microphone away during the pause. Press «■ Stop» — what you sang is kept — and start again.",
     // songs
     "＋ Загрузить песню": "＋ Upload a song", "— пока нет песен —": "— no songs yet —", "пока нет песен": "no songs yet",
     "Тональность песни — определена сама, можно поправить": "Key of the song — detected automatically, you can correct it",
@@ -138,6 +140,7 @@ const I18N = (() => {
     [/^Ещё обрати внимание: (.+)\.$/, (m, x) => `Also watch: ${x.split(", ").map(tr).join(", ")}.`],
     [/^Раздел: (.+)$/, (m, x) => `Section: ${tr(x)}`],
     [/^до (\d+:\d+)$/, "to $1"], [/^· (.+)$/, (m, x) => "· " + tr(x)], [/^(\d+)\/(\d+) нот$/, "$1/$2 notes"], [/^Песня$/, "Song"],
+    [/^Не получилось запустить \((.+)\)\. Нажми.*$/, "Couldn't start ($1). Press «▶ Start» again. If that doesn't help, close other apps that use sound and reload the page."],
     [/^Нет доступа к микрофону или звуку: (.*)\. Разреши микрофон в браузере и нажми ещё раз\.$/, "No access to the microphone or sound: $1. Allow the microphone in your browser and press again."],
     [/^Не получилось загрузить файл: (.+)$/, "Couldn't load the file: $1"],
     [/^Не удалось сохранить запись: (.+)$/, "Couldn't save the recording: $1"],
